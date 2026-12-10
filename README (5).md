@@ -2,7 +2,7 @@
 
 A one-page deadline countdown for students who track several assignments at once.
 
-**Live URL:** https://YOUR-GITHUB-USERNAME.github.io/due-soon/  *(replace after deploying)*
+**Live URL:**(https://humairah9.github.io/due_soon/)**
 
 ## Who it is for
 
