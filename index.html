@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Due Soon: assignment deadline countdown</title>
+<meta name="description" content="Add your assignment deadlines and see how much time is left on each one, soonest first. Saved in your browser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #eef2f6;
+    --panel: #ffffff;
+    --ink: #17233b;
+    --muted: #55627a;
+    --line: #cfd8e3;
+    --ok: #1f4fd8;
+    --soon: #a85d00;
+    --late: #b3261e;
+    --radius: 6px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1726;
+      --panel: #172238;
+      --ink: #e8eef9;
+      --muted: #9fb0cc;
+      --line: #2b3a57;
+      --ok: #7fa2ff;
+      --soon: #f0b25a;
+      --late: #ff8a80;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.45;
+  }
+  main { max-width: 680px; margin: 0 auto; padding: 32px 18px 56px; }
+  h1 { font-size: 2rem; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .lede { color: var(--muted); margin: 0 0 24px; }
+  form {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: 10px;
+    align-items: end;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 14px;
+  }
+  label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
+  input {
+    width: 100%;
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 9px 10px;
+  }
+  button {
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    border-radius: var(--radius);
+    border: 1px solid var(--ok);
+    background: var(--ok);
+    color: #fff;
+    padding: 9px 16px;
+  }
+  @media (prefers-color-scheme: dark) { button.add { color: #0f1726; } }
+  button.del {
+    background: transparent;
+    color: var(--muted);
+    border-color: var(--line);
+    padding: 6px 10px;
+    font-weight: 400;
+  }
+  :focus-visible { outline: 3px solid var(--ok); outline-offset: 2px; }
+  #error { color: var(--late); min-height: 1.4em; margin: 8px 2px 0; font-size: 0.92rem; }
+  ul { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 10px; }
+  li {
+    display: grid;
+    grid-template-columns: 108px 1fr auto;
+    gap: 14px;
+    align-items: center;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-left-width: 6px;
+    border-radius: var(--radius);
+    padding: 12px 14px;
+  }
+  li.ok { border-left-color: var(--ok); }
+  li.soon { border-left-color: var(--soon); }
+  li.overdue { border-left-color: var(--late); }
+  .count { line-height: 1.05; }
+  .count .num { font-size: 2.4rem; font-weight: 800; letter-spacing: -0.03em; display: block; }
+  .count .unit { font-size: 0.85rem; color: var(--muted); }
+  li.ok .num { color: var(--ok); }
+  li.soon .num { color: var(--soon); }
+  li.overdue .num { color: var(--late); }
+  .name { font-weight: 600; overflow-wrap: anywhere; }
+  .when { color: var(--muted); font-size: 0.9rem; }
+  .empty { color: var(--muted); padding: 22px 4px; }
+  footer { margin-top: 28px; color: var(--muted); font-size: 0.85rem; }
+  @media (max-width: 520px) {
+    form { grid-template-columns: 1fr; }
+    li { grid-template-columns: 88px 1fr; }
+    li .del { grid-column: 1 / -1; justify-self: start; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Due Soon</h1>
+  <p class="lede">Add each assignment deadline. The one closest to now is always at the top.</p>
+
+  <form id="add-form" novalidate>
+    <div>
+      <label for="name">Assignment</label>
+      <input id="name" maxlength="80" autocomplete="off" placeholder="e.g. Ship something small end to end">
+    </div>
+    <div>
+      <label for="due">Due date</label>
+      <input id="due" type="date">
+    </div>
+    <button class="add" type="submit">Add deadline</button>
+  </form>
+  <p id="error" role="alert"></p>
+
+  <ul id="list" aria-live="polite"></ul>
+
+  <footer>Deadlines count down to 11:59 PM on the due date, in this device's time zone. Everything is saved in this browser only.</footer>
+</main>
+
+<script>
+(function () {
+  var KEY = "duesoon.tasks.v1";
+  var tasks = load();
+
+  var form = document.getElementById("add-form");
+  var nameEl = document.getElementById("name");
+  var dueEl = document.getElementById("due");
+  var errorEl = document.getElementById("error");
+  var listEl = document.getElementById("list");
+
+  function load() {
+    try {
+      var t = JSON.parse(localStorage.getItem(KEY));
+      return Array.isArray(t) ? t : [];
+    } catch (e) { return []; }
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(tasks)); } catch (e) {}
+  }
+
+  // A due date "YYYY-MM-DD" means the end of that day, local time.
+  function dueTime(d) {
+    var p = d.split("-").map(Number);
+    return new Date(p[0], p[1] - 1, p[2], 23, 59, 59).getTime();
+  }
+
+  function plural(n, word) { return n + " " + word + (n === 1 ? "" : "s"); }
+
+  function describe(ms) {
+    var late = ms < 0;
+    var hours = Math.floor(Math.abs(ms) / 36e5);
+    var days = Math.floor(hours / 24);
+    var num = days >= 1 ? days : hours;
+    var word = days >= 1 ? "day" : "hour";
+    var state = late ? "overdue" : (ms < 48 * 36e5 ? "soon" : "ok");
+    return {
+      num: num,
+      unit: (num === 1 ? word : word + "s") + (late ? " overdue" : " left"),
+      state: state
+    };
+  }
+
+  function render() {
+    var now = Date.now();
+    listEl.textContent = "";
+
+    if (tasks.length === 0) {
+      var li = document.createElement("li");
+      li.className = "empty";
+      li.style.display = "block";
+      li.style.border = "none";
+      li.style.background = "transparent";
+      li.textContent = "No deadlines yet. Add your first one above.";
+      listEl.appendChild(li);
+      return;
+    }
+
+    tasks.slice().sort(function (a, b) { return dueTime(a.due) - dueTime(b.due); })
+      .forEach(function (t) {
+        var d = describe(dueTime(t.due) - now);
+        var li = document.createElement("li");
+        li.className = d.state;
+
+        var count = document.createElement("div");
+        count.className = "count";
+        var num = document.createElement("span");
+        num.className = "num";
+        num.textContent = d.num;
+        var unit = document.createElement("span");
+        unit.className = "unit";
+        unit.textContent = d.unit;
+        count.appendChild(num);
+        count.appendChild(unit);
+
+        var info = document.createElement("div");
+        var nm = document.createElement("div");
+        nm.className = "name";
+        nm.textContent = t.name;
+        var when = document.createElement("div");
+        when.className = "when";
+        var p = t.due.split("-").map(Number);
+        when.textContent = new Date(p[0], p[1] - 1, p[2]).toLocaleDateString(undefined, {
+          weekday: "short", day: "numeric", month: "short", year: "numeric"
+        });
+        info.appendChild(nm);
+        info.appendChild(when);
+
+        var del = document.createElement("button");
+        del.type = "button";
+        del.className = "del";
+        del.textContent = "Remove";
+        del.setAttribute("aria-label", "Remove " + t.name);
+        del.addEventListener("click", function () {
+          tasks = tasks.filter(function (x) { return x.id !== t.id; });
+          save();
+          render();
+        });
+
+        li.appendChild(count);
+        li.appendChild(info);
+        li.appendChild(del);
+        listEl.appendChild(li);
+      });
+  }
+
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var name = nameEl.value.trim();
+    var due = dueEl.value;
+    if (!name) { errorEl.textContent = "Enter the assignment name."; nameEl.focus(); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) { errorEl.textContent = "Pick a due date."; dueEl.focus(); return; }
+    errorEl.textContent = "";
+    tasks.push({ id: Date.now() + "-" + Math.random().toString(36).slice(2, 7), name: name, due: due });
+    save();
+    nameEl.value = "";
+    dueEl.value = "";
+    nameEl.focus();
+    render();
+  });
+
+  render();
+  setInterval(render, 60000);
+})();
+</script>
+</body>
+</html>
